@@ -1,0 +1,53 @@
+name: Reloj de Rol (Webhook)
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  enviar-hora:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enviar imagen de la hora de rol
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+
+          with open("reloj_imagenes.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          imagenes = data["imagenes"]
+          if not imagenes:
+              raise SystemExit("La lista de imágenes está vacía.")
+
+          inicio = datetime.fromisoformat(data["inicio_iso"]).astimezone(timezone.utc)
+          ahora = datetime.now(timezone.utc)
+
+          horas_transcurridas = max(0, int((ahora - inicio).total_seconds() // 3600))
+          idx = horas_transcurridas % len(imagenes)
+
+          payload = {
+              "embeds": [{
+                  "title": "Reloj del rol",
+                  "description": "Escala: 1h real = 30m de rol (inicio 00:00)",
+                  "image": {"url": imagenes[idx]}
+              }]
+          }
+
+          req = urllib.request.Request(
+              os.environ["WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "RoleplayClockWebhook/1.0"
+              },
+              method="POST"
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              print("HTTP", resp.status, "idx", idx)
+          EOF
